@@ -72,3 +72,7 @@ class DestinationDetailResponse(DestinationSummaryResponse):
     longitude: float
     attractions: list[AttractionResponse]
     hotels: list[HotelResponse]
+    season_badge: str | None = None
+    altitude_note: str | None = None
+    registration_note: str | None = None
+    transit_estimates: list[dict[str, str]] = []
