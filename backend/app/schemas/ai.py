@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 class AIPlannerRequest(BaseModel):
     origin_city: str = Field(min_length=2, max_length=120)
     destination: str = Field(min_length=2, max_length=160)
+    stops: list[str] = Field(default_factory=list)
     start_date: date
     end_date: date
     travelers_count: int = Field(default=2, ge=1, le=50)
