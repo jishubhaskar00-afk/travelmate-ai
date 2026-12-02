@@ -12,7 +12,7 @@ from app.integrations.weather_currency import (
     convert_currency_from_inr,
     fetch_weather_forecast,
 )
-from app.models.entities import Budget, Expense, Notification, User
+from app.models.entities import Budget, Expense, Notification, TripMember, User
 from app.models.enums import ExpenseCategory, NotificationType
 
 router = APIRouter(tags=["Budget & Weather"])
@@ -29,6 +29,7 @@ class ExpenseCreateRequest(BaseModel):
     amount_inr: float = Field(gt=0)
     expense_date: date
     notes: str | None = None
+    split_between_user_ids: list[int] | None = None
 
 
 @router.get("/trips/{trip_id}/budget")
@@ -76,6 +77,78 @@ def get_trip_budget_summary(
     }
 
 
+@router.get("/trips/{trip_id}/expenses/settlement")
+def get_expense_settlement(
+    trip_id: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict:
+    trip = get_accessible_trip(trip_id, current_user, db)
+    members = db.query(TripMember).filter(TripMember.trip_id == trip_id).all()
+    participant_ids = list({trip.owner_id, *(m.user_id for m in members)})
+    users = {
+        u.id: u.full_name
+        for u in db.query(User).filter(User.id.in_(participant_ids)).all()
+    }
+
+    paid_map: dict[int, float] = {uid: 0.0 for uid in participant_ids}
+    share_map: dict[int, float] = {uid: 0.0 for uid in participant_ids}
+
+    expenses = db.query(Expense).filter(Expense.trip_id == trip_id).all()
+    for exp in expenses:
+        payer = exp.paid_by_user_id if exp.paid_by_user_id in paid_map else trip.owner_id
+        paid_map[payer] = paid_map.get(payer, 0.0) + exp.amount_inr
+        split_ids = [
+            uid for uid in (exp.split_between_user_ids or []) if uid in share_map
+        ] or participant_ids
+        per_person = exp.amount_inr / len(split_ids)
+        for uid in split_ids:
+            share_map[uid] = share_map.get(uid, 0.0) + per_person
+
+    balances = []
+    creditors: list[list] = []
+    debtors: list[list] = []
+    for uid in participant_ids:
+        net = round(paid_map[uid] - share_map[uid], 2)
+        balances.append(
+            {
+                "user_id": uid,
+                "name": users.get(uid, f"Traveler #{uid}"),
+                "paid_inr": round(paid_map[uid], 2),
+                "share_inr": round(share_map[uid], 2),
+                "net_inr": net,
+            }
+        )
+        if net > 0.01:
+            creditors.append([uid, net])
+        elif net < -0.01:
+            debtors.append([uid, -net])
+
+    transfers = []
+    i = j = 0
+    while i < len(debtors) and j < len(creditors):
+        d_id, d_amt = debtors[i]
+        c_id, c_amt = creditors[j]
+        settle = round(min(d_amt, c_amt), 2)
+        transfers.append(
+            {
+                "from_user_id": d_id,
+                "from_name": users.get(d_id, f"Traveler #{d_id}"),
+                "to_user_id": c_id,
+                "to_name": users.get(c_id, f"Traveler #{c_id}"),
+                "amount_inr": settle,
+            }
+        )
+        debtors[i][1] = round(d_amt - settle, 2)
+        creditors[j][1] = round(c_amt - settle, 2)
+        if debtors[i][1] <= 0.01:
+            i += 1
+        if creditors[j][1] <= 0.01:
+            j += 1
+
+    return {"trip_id": trip_id, "balances": balances, "transfers": transfers}
+
+
 @router.put("/trips/{trip_id}/budget")
 def update_trip_budget(
     trip_id: int,
@@ -111,6 +184,7 @@ def add_expense(
         amount_inr=payload.amount_inr,
         expense_date=payload.expense_date,
         notes=payload.notes,
+        split_between_user_ids=payload.split_between_user_ids or [],
     )
     db.add(expense)
     db.flush()
