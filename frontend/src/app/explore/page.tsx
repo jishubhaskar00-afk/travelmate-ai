@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import {
   Calendar,
   Filter,
+  Heart,
   Loader2,
   MapPin,
   Search,
@@ -71,8 +72,36 @@ function ExploreContent() {
   const [weather, setWeather] = useState("");
   const [sort, setSort] = useState(searchParams.get("sort") || "recommended");
   const [destinations, setDestinations] = useState<ApiDestination[]>([]);
+  const [savedSlugs, setSavedSlugs] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (localStorage.getItem("tm_access_token")) {
+      apiRequest<ApiDestination[]>("/api/v1/destinations/saved/me")
+        .then((list) => setSavedSlugs(new Set(list.map((d) => d.slug))))
+        .catch(() => {});
+    }
+  }, []);
+
+  const toggleSave = async (e: React.MouseEvent, slug: string) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!localStorage.getItem("tm_access_token")) {
+      alert("Sign in to save destinations to your wishlist.");
+      return;
+    }
+    const isSaved = savedSlugs.has(slug);
+    await apiRequest(`/api/v1/destinations/${slug}/save`, {
+      method: isSaved ? "DELETE" : "POST",
+    });
+    setSavedSlugs((prev) => {
+      const next = new Set(prev);
+      if (isSaved) next.delete(slug);
+      else next.add(slug);
+      return next;
+    });
+  };
 
   useEffect(() => {
     let active = true;
@@ -273,9 +302,25 @@ function ExploreContent() {
                         {dest.category.name}
                       </Badge>
                     </div>
-                    <div className="absolute top-3 right-3 flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-[#0F172A]">
-                      <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                      {dest.rating.toFixed(1)}
+                    <div className="absolute top-3 right-3 flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => toggleSave(e, dest.slug)}
+                        aria-label="Save to wishlist"
+                        className="flex h-7 w-7 items-center justify-center rounded-full bg-white/95 text-slate-700 hover:text-red-500 cursor-pointer shadow-sm"
+                      >
+                        <Heart
+                          className={`h-3.5 w-3.5 ${
+                            savedSlugs.has(dest.slug)
+                              ? "fill-red-500 text-red-500"
+                              : ""
+                          }`}
+                        />
+                      </button>
+                      <div className="flex items-center gap-1 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-[#0F172A]">
+                        <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                        {dest.rating.toFixed(1)}
+                      </div>
                     </div>
                     <div className="absolute bottom-3 left-3 right-3 text-white">
                       <p className="text-lg font-bold leading-tight">{dest.name}</p>
