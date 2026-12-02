@@ -1,5 +1,5 @@
 from collections.abc import Generator
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.config import get_settings
@@ -31,3 +31,15 @@ def get_db() -> Generator[Session, None, None]:
         yield db
     finally:
         db.close()
+
+
+def ensure_schema_updates() -> None:
+    """Safely add new columns to existing SQLite/Postgres tables."""
+    inspector = inspect(engine)
+    if "expenses" in inspector.get_table_names():
+        cols = {c["name"] for c in inspector.get_columns("expenses")}
+        if "split_between_user_ids" not in cols:
+            with engine.begin() as conn:
+                conn.execute(
+                    text("ALTER TABLE expenses ADD COLUMN split_between_user_ids JSON DEFAULT '[]'")
+                )
