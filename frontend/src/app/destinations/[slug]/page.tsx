@@ -9,14 +9,17 @@ import {
   Calendar,
   CloudSun,
   ExternalLink,
+  Heart,
   Hotel as HotelIcon,
   IndianRupee,
+  Info,
   Loader2,
   MapPin,
   Sparkles,
   Star,
   Train,
 } from "lucide-react";
+import { InteractiveMap } from "@/components/maps/InteractiveMap";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -61,13 +64,29 @@ interface DestinationDetail {
     contact_info: string;
     external_url: string | null;
   }>;
+  season_badge?: string | null;
+  altitude_note?: string | null;
+  registration_note?: string | null;
+  transit_estimates?: Array<{ mode: string; estimate_inr: string; notes: string }>;
 }
 
 export default function DestinationDetailPage() {
   const params = useParams<{ slug: string }>();
   const [data, setData] = useState<DestinationDetail | null>(null);
+  const [saved, setSaved] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const toggleWishlist = async () => {
+    if (!localStorage.getItem("tm_access_token")) {
+      alert("Sign in to save destinations to your wishlist.");
+      return;
+    }
+    await apiRequest(`/api/v1/destinations/${params.slug}/save`, {
+      method: saved ? "DELETE" : "POST",
+    });
+    setSaved((prev) => !prev);
+  };
 
   useEffect(() => {
     let active = true;
@@ -154,11 +173,14 @@ export default function DestinationDetailPage() {
             </p>
           </div>
           <div className="flex flex-wrap gap-2.5">
-            <a href={mapsUrl} target="_blank" rel="noreferrer">
-              <Button variant="outline" className="bg-white/95 text-[#0F172A]">
-                Open in Google Maps <ExternalLink className="h-4 w-4" />
-              </Button>
-            </a>
+            <Button
+              variant="outline"
+              onClick={toggleWishlist}
+              className="bg-white/95 text-[#0F172A]"
+            >
+              <Heart className={`h-4 w-4 ${saved ? "fill-red-500 text-red-500" : ""}`} />
+              {saved ? "Saved" : "Save"}
+            </Button>
             <Link
               href={`/ai-planner?destination=${encodeURIComponent(data.name)}&budget=${data.estimated_budget_inr}`}
             >
@@ -246,8 +268,62 @@ export default function DestinationDetailPage() {
             <p className="text-sm text-slate-600 leading-relaxed">
               {data.local_transport}
             </p>
+            {data.season_badge && (
+              <Badge variant="sky">{data.season_badge}</Badge>
+            )}
+            {data.altitude_note && (
+              <p className="text-xs text-slate-600 rounded-lg bg-slate-50 p-2.5">
+                {data.altitude_note}
+              </p>
+            )}
+            {data.registration_note && (
+              <p className="text-xs text-amber-900 rounded-lg bg-amber-50 border border-amber-200 p-2.5 flex items-start gap-1.5">
+                <Info className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-700" />
+                {data.registration_note}
+              </p>
+            )}
           </CardContent>
         </Card>
+      </div>
+
+      {/* Transit Fare Estimator & Interactive Map */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {data.transit_estimates && data.transit_estimates.length > 0 && (
+          <Card>
+            <CardContent className="space-y-3">
+              <div className="flex items-center gap-2">
+                <Train className="h-5 w-5 text-[#3730A3]" />
+                <h2 className="text-lg font-bold text-[#0F172A]">
+                  Train &amp; Transit Fare Estimator (INR)
+                </h2>
+              </div>
+              <div className="space-y-2.5">
+                {data.transit_estimates.map((t) => (
+                  <div
+                    key={t.mode}
+                    className="flex items-start justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 text-xs"
+                  >
+                    <div>
+                      <p className="font-semibold text-[#0F172A]">{t.mode}</p>
+                      <p className="text-slate-500">{t.notes}</p>
+                    </div>
+                    <Badge variant="emerald" className="shrink-0">
+                      {t.estimate_inr}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <InteractiveMap
+          title={`${data.name} Location Map`}
+          query={`${data.name}, ${data.city}, ${data.country}`}
+          lat={data.latitude}
+          lng={data.longitude}
+          pins={data.attractions.map((a) => ({ label: a.name }))}
+        />
       </div>
 
       {/* Attractions */}
