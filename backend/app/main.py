@@ -6,12 +6,13 @@ from app.api.admin import router as admin_router
 from app.api.ai import router as ai_router
 from app.api.auth import router as auth_router
 from app.api.budget_weather import router as budget_weather_router
+from app.api.checklist_share import router as checklist_share_router
 from app.api.collaboration import router as collaboration_router
 from app.api.destinations import router as destinations_router
 from app.api.itineraries import router as itineraries_router
 from app.api.trips import router as trips_router
 from app.core.config import get_settings
-from app.core.database import Base, SessionLocal, engine
+from app.core.database import Base, SessionLocal, engine, ensure_schema_updates
 from app.seeds.india_destinations import seed_database
 
 settings = get_settings()
@@ -20,6 +21,7 @@ settings = get_settings()
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
+    ensure_schema_updates()
     db = SessionLocal()
     try:
         seed_database(db)
@@ -62,6 +64,7 @@ app.include_router(trips_router, prefix=settings.API_V1_PREFIX)
 app.include_router(ai_router, prefix=settings.API_V1_PREFIX)
 app.include_router(itineraries_router, prefix=settings.API_V1_PREFIX)
 app.include_router(budget_weather_router, prefix=settings.API_V1_PREFIX)
+app.include_router(checklist_share_router, prefix=settings.API_V1_PREFIX)
 app.include_router(collaboration_router, prefix=settings.API_V1_PREFIX)
 app.include_router(admin_router, prefix=settings.API_V1_PREFIX)
 
