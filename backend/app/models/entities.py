@@ -362,8 +362,35 @@ class Expense(Base, TimestampMixin):
     amount_inr: Mapped[float] = mapped_column(Float, nullable=False)
     expense_date: Mapped[date] = mapped_column(Date, nullable=False)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
+    split_between_user_ids: Mapped[list[int]] = mapped_column(JSON, default=list, nullable=False)
 
     trip: Mapped["Trip"] = relationship(back_populates="expenses")
+
+
+class TripChecklistItem(Base, TimestampMixin):
+    __tablename__ = "trip_checklist_items"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trip_id: Mapped[int] = mapped_column(
+        ForeignKey("trips.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    category: Mapped[str] = mapped_column(String(40), default="Packing", nullable=False)
+    is_completed: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    notes: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class TripShareLink(Base, TimestampMixin):
+    __tablename__ = "trip_share_links"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    trip_id: Mapped[int] = mapped_column(
+        ForeignKey("trips.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    token: Mapped[str] = mapped_column(String(120), unique=True, index=True, nullable=False)
+    created_by_user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
 
 
 class SavedDestination(Base, TimestampMixin):
