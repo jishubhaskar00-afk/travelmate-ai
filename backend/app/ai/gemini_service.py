@@ -50,22 +50,24 @@ async def generate_itinerary_with_ai(req: AIPlannerRequest) -> AIItineraryRespon
 
     # Deterministic structured planner when GEMINI_API_KEY is unset or unavailable
     per_day_budget = round(req.total_budget_inr / num_days, 0)
+    route_stops = [s.strip() for s in req.stops if s.strip()] or [req.destination]
     days: list[AIDayPlan] = []
     for d in range(1, num_days + 1):
+        stop_name = route_stops[(d - 1) % len(route_stops)]
         if d == 1:
-            title = f"Day {d} — Arrival in {req.destination} & Local Orientation"
+            title = f"Day {d} — Arrival in {stop_name} & Local Orientation"
         elif d == num_days:
-            title = f"Day {d} — Morning Sightseeing & Return to {req.origin_city}"
+            title = f"Day {d} — {stop_name} Highlights & Return to {req.origin_city}"
         else:
-            title = f"Day {d} — Deep Exploration of {req.destination}"
+            title = f"Day {d} — Exploring {stop_name}"
 
         activities = [
             AIActivityItem(
-                title=f"Morning Visit & Heritage Walk in {req.destination}",
+                title=f"Morning Visit & Heritage Walk in {stop_name}",
                 description=f"Explore key landmarks and scenic spots suited for {req.travel_style} travelers.",
                 start_time="08:30 AM",
                 end_time="11:30 AM",
-                location_name=f"Central {req.destination}",
+                location_name=f"Central {stop_name}",
                 estimated_cost_inr=round(per_day_budget * 0.15, 0),
                 travel_duration_mins=20,
                 category="Sightseeing",
@@ -75,17 +77,17 @@ async def generate_itinerary_with_ai(req: AIPlannerRequest) -> AIItineraryRespon
                 description=f"Authentic local dining ({req.food_preferences}).",
                 start_time="01:00 PM",
                 end_time="02:15 PM",
-                location_name=f"{req.destination} Main Market",
+                location_name=f"{stop_name} Main Market",
                 estimated_cost_inr=round(per_day_budget * 0.12, 0),
                 travel_duration_mins=15,
                 category="Food",
             ),
             AIActivityItem(
-                title=f"Afternoon Cultural / Nature Experience",
+                title=f"Afternoon Cultural / Nature Experience in {stop_name}",
                 description="Visit nearby viewpoints, ghats, or local craft markets with buffer time.",
                 start_time="03:30 PM",
                 end_time="06:30 PM",
-                location_name=f"{req.destination} Viewpoint",
+                location_name=f"{stop_name} Viewpoint",
                 estimated_cost_inr=round(per_day_budget * 0.18, 0),
                 travel_duration_mins=25,
                 category="Culture",
@@ -95,7 +97,7 @@ async def generate_itinerary_with_ai(req: AIPlannerRequest) -> AIItineraryRespon
                 description="Relaxed evening stroll and dinner near your stay.",
                 start_time="07:00 PM",
                 end_time="09:00 PM",
-                location_name=f"{req.destination} Promenade",
+                location_name=f"{stop_name} Promenade",
                 estimated_cost_inr=round(per_day_budget * 0.15, 0),
                 travel_duration_mins=15,
                 category="Leisure",
@@ -228,4 +230,51 @@ async def generate_chat_reply(message: str, history: list[tuple[str, str]]) -> t
             "What should I pack for Uttarakhand Char Dham?",
         ],
         "ai_assistant",
+    )
+
+
+async def regenerate_single_day_plan(
+    destination: str,
+    day_number: int,
+    daily_budget_inr: float,
+    travel_style: str = "Balanced",
+    focus: str | None = None,
+) -> AIDayPlan:
+    focus_label = focus.strip() if focus else "Relaxed & Local Gems"
+    activities = [
+        AIActivityItem(
+            title=f"Early Morning Darshan / Scenic Walk ({focus_label})",
+            description=f"Freshly curated morning stop in {destination} tailored for {travel_style} pace.",
+            start_time="07:30 AM",
+            end_time="10:30 AM",
+            location_name=f"{destination} Heritage Zone",
+            estimated_cost_inr=round(daily_budget_inr * 0.15, 0),
+            travel_duration_mins=15,
+            category="Sightseeing",
+        ),
+        AIActivityItem(
+            title="Artisan Cafe & Regional Thali Lunch",
+            description="Sample authentic regional dishes at a popular local eatery.",
+            start_time="12:45 PM",
+            end_time="02:00 PM",
+            location_name=f"{destination} Bazaar",
+            estimated_cost_inr=round(daily_budget_inr * 0.15, 0),
+            travel_duration_mins=15,
+            category="Food",
+        ),
+        AIActivityItem(
+            title=f"Hidden Gem & Sunset Viewpoint ({focus_label})",
+            description="Unwind at a quieter viewpoint with photography and tea.",
+            start_time="04:00 PM",
+            end_time="06:45 PM",
+            location_name=f"{destination} Ridge / Ghat",
+            estimated_cost_inr=round(daily_budget_inr * 0.15, 0),
+            travel_duration_mins=20,
+            category="Culture",
+        ),
+    ]
+    return AIDayPlan(
+        day_number=day_number,
+        title=f"Day {day_number} — {destination} ({focus_label})",
+        activities=activities,
     )
