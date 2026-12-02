@@ -51,6 +51,7 @@ function AIPlannerContent() {
     searchParams.get("destination") || "Kedarnath Dham & Jyotirlinga"
   );
   const [origin, setOrigin] = useState(searchParams.get("origin") || "Delhi");
+  const [stopsInput, setStopsInput] = useState("");
   const [startDate, setStartDate] = useState("2026-05-15");
   const [endDate, setEndDate] = useState("2026-05-18");
   const [travelers, setTravelers] = useState(searchParams.get("travelers") || "2");
@@ -80,6 +81,10 @@ function AIPlannerContent() {
         body: JSON.stringify({
           origin_city: origin,
           destination,
+          stops: stopsInput
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean),
           start_date: startDate,
           end_date: endDate,
           travelers_count: Number(travelers),
@@ -173,6 +178,16 @@ function AIPlannerContent() {
                     Starting City
                   </label>
                   <Input value={origin} onChange={(e) => setOrigin(e.target.value)} />
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label className="text-xs font-semibold text-slate-600">
+                    Multi-City Circuit Stops (Optional, comma-separated)
+                  </label>
+                  <Input
+                    placeholder="e.g. Haridwar, Kedarnath, Badrinath"
+                    value={stopsInput}
+                    onChange={(e) => setStopsInput(e.target.value)}
+                  />
                 </div>
                 <div className="space-y-1.5">
                   <label className="text-xs font-semibold text-slate-600">Start Date</label>
